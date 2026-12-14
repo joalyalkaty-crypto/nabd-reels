@@ -1,106 +1,38 @@
 [
   {
-    "id": "gh_reel_1",
-    "title": "لهيب ومغامرة سريعة",
-    "category": "أفلام",
-    "description": "مقطع تجريبي سريع عالي الجودة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_2",
-    "title": "رحلة وهروب",
+    "id": "ig_reel_1",
+    "title": "ريل إنستغرام 1",
     "category": "متنوع",
-    "description": "مقطع قصير ممتع للمشاهدة السريعة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    "description": "رابط صفحة ريل إنستغرام للمرجع",
+    "sourceUrl": "https://www.instagram.com/reel/Dg5_TwhI_4W/?jplx=MWtsNTZzODRwMjdxMg==",
+    "videoUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "gh_reel_3",
-    "title": "لحظات مرحة",
+    "id": "ig_reel_2",
+    "title": "ريل إنستغرام 2",
     "category": "متنوع",
-    "description": "مقطع ترفيهي قصير وممتع",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+    "description": "رابط صفحة ريل إنستغرام للمرجع",
+    "sourceUrl": "https://www.instagram.com/reel/Dgt9G4FI038/?dmpr=MThoMXdnYm91YnFvbA==",
+    "videoUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "gh_reel_4",
-    "title": "جولات ممتعة",
-    "category": "سيارات",
-    "description": "قيادة وحركة سريعة في الطريق",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_5",
-    "title": "مواقف طريفة",
+    "id": "ig_reel_3",
+    "title": "ريل إنستغرام 3",
     "category": "متنوع",
-    "description": "لقطة قصيرة خفيفة وسريعة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
+    "description": "رابط صفحة ريل إنستغرام للمرجع",
+    "sourceUrl": "https://www.instagram.com/reel/Dg4pQU3IBR_/?gwpx=MWpjbWN5bTAyaHdqZQ==",
+    "videoUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "gh_reel_6",
-    "title": "سوبارو أوتباك بين الشارع والتراب",
-    "category": "سيارات",
-    "description": "اختبار قيادة على الطرق المعبدة والوعرة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_7",
-    "title": "مراجعة فولكس واجن GTI",
-    "category": "سيارات",
-    "description": "نظرة سريعة على أداء السيارة الرياضية",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/VolkswagenGTIReview.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_8",
-    "title": "سباق بولرن السريع",
-    "category": "سيارات",
-    "description": "أجواء سباق ومغامرة على الطريق",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_9",
-    "title": "أي سيارة يمكنك شراؤها بألف دولار؟",
-    "category": "سيارات",
-    "description": "مقارنة سريعة وممتعة للسيارات",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WhatCarCanYouGetForAGrand.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_10",
-    "title": "بيغ باك باني",
-    "category": "أفلام",
-    "description": "رسوم متحركة قصيرة وممتعة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_11",
-    "title": "حلم الفيلة",
-    "category": "أفلام",
-    "description": "مشهد خيالي بصري قصير",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_12",
-    "title": "سينتل — مغامرة خيالية",
-    "category": "أفلام",
-    "description": "مقطع أكشن وخيال قصير",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
-    "posterUrl": ""
-  },
-  {
-    "id": "gh_reel_13",
-    "title": "دموع الفولاذ",
-    "category": "أفلام",
-    "description": "مقطع خيال علمي قصير ومميز",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+    "id": "ig_reel_4",
+    "title": "ريل إنستغرام 4",
+    "category": "متنوع",
+    "description": "رابط صفحة ريل إنستغرام للمرجع",
+    "sourceUrl": "https://www.instagram.com/reel/Dg3Zv1FqdyM/?hvrq=MTNieW5qMGxhd21kMQ==",
+    "videoUrl": "",
     "posterUrl": ""
   }
 ]
