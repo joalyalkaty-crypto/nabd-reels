@@ -4,7 +4,7 @@
     "title": "لهيب ومغامرة سريعة",
     "category": "أفلام",
     "description": "مقطع تجريبي سريع عالي الجودة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+    "videoUrl": "https://www.w3schools.com/html/mov_bbb.mp4",
     "posterUrl": ""
   },
   {
@@ -12,7 +12,7 @@
     "title": "رحلة وهروب",
     "category": "متنوع",
     "description": "مقطع قصير ممتع للمشاهدة السريعة",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    "videoUrl": "https://www.w3schools.com/html/mov_bbb.mp4",
     "posterUrl": ""
   },
   {
@@ -20,7 +20,7 @@
     "title": "لحظات مرحة",
     "category": "متنوع",
     "description": "مقطع ترفيهي قصير وممتع",
-    "videoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+    "videoUrl": "https://www.w3schools.com/html/mov_bbb.mp4",
     "posterUrl": ""
   }
 ]
