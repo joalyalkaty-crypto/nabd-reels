@@ -1,0 +1,24 @@
+[
+  {
+    "id": "yt_luknUWfj-xY",
+    "user": "nabd_reel",
+    "title": "فيديو شورتس يوتيوب 1",
+    "category": "عام",
+    "desc": "مقطع شورتس مضاف إلى مكتبة نبض",
+    "type": "youtube",
+    "videoId": "luknUWfj-xY",
+    "url": "https://youtube.com/shorts/luknUWfj-xY?si=bG7yh32mk6Ob1FUM",
+    "embedUrl": "https://www.youtube.com/embed/luknUWfj-xY"
+  },
+  {
+    "id": "yt_Hr59DYDHGQ8",
+    "user": "nabd_reel",
+    "title": "فيديو شورتس يوتيوب 2",
+    "category": "عام",
+    "desc": "مقطع شورتس مضاف إلى مكتبة نبض",
+    "type": "youtube",
+    "videoId": "Hr59DYDHGQ8",
+    "url": "https://youtube.com/shorts/Hr59DYDHGQ8?si=If45TdSChwY0E3iZ",
+    "embedUrl": "https://www.youtube.com/embed/Hr59DYDHGQ8"
+  }
+]
