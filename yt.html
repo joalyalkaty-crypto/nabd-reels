@@ -1,28 +1,160 @@
 <!doctype html>
-<html lang="ar"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>nabd yt player</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
-</head><body><div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
-<script>
-// صفحة مشغّل يوتيوب تُستضاف على https (GitHub Pages) ليعمل التضمين داخل تطبيق «نبض» المفتوح كملف
-var q=new URLSearchParams(location.search), id=q.get('id');
-var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
-function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
-function apply(){ if(!ready) return; try{ muted?player.mute():player.unMute(); want?player.playVideo():player.pauseVideo(); }catch(e){} }
-function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3,origin:location.origin},
-    events:{
-      onReady:function(){ ready=true; apply(); say({e:'ready'}); },
-      onStateChange:function(e){ if(e.data===1) say({e:'playing'}); if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} } },
-      onError:function(e){ say({e:'error',code:e.data}); }
-    }});
-}
-addEventListener('message',function(ev){
-  var d=ev.data; if(!d||d.nabd!=='yt') return;
-  if(d.cmd==='play') want=true; else if(d.cmd==='pause') want=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
-</script></body></html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>nabd yt player</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+    #p {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="p"></div>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    // صفحة مشغّل يوتيوب المستضافة على GitHub Pages لربطها مع تطبيق «نبض»
+    var q = new URLSearchParams(location.search);
+    var id = (q.get('id') || '').trim();
+    var muted = q.get('mute') !== '0';
+    var want = q.get('autoplay') !== '0';
+    var player = null;
+    var ready = false;
+    var lastState = null;
+
+    function say(payload) {
+      try {
+        var msg = Object.assign({ nabd: 'yt-evt', id: id }, payload);
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, '*');
+        }
+      } catch (e) {}
+    }
+
+    function applyState() {
+      if (!ready || !player) return;
+      try {
+        if (muted) {
+          if (typeof player.mute === 'function') player.mute();
+        } else {
+          if (typeof player.unMute === 'function') player.unMute();
+        }
+        if (want) {
+          if (typeof player.playVideo === 'function') player.playVideo();
+        } else {
+          if (typeof player.pauseVideo === 'function') player.pauseVideo();
+        }
+      } catch (e) {}
+    }
+
+    function onYouTubeIframeAPIReady() {
+      if (!id) {
+        say({ e: 'error', code: -1, reason: 'missing_id' });
+        return;
+      }
+
+      // إرسال نبضة مبكرة لتأكيد وصول الصفحة قبل اكتمال تهيئة IFrame
+      say({ e: 'boot' });
+
+      var vars = {
+        autoplay: want ? 1 : 0,
+        mute: muted ? 1 : 0,
+        controls: 0,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1,
+        loop: 1,
+        playlist: id,
+        disablekb: 1,
+        fs: 0,
+        iv_load_policy: 3,
+        enablejsapi: 1
+      };
+
+      // إضافة origin فقط إذا كان البروتوكول http/https لتجنب مشاكل file:// أو null
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        vars.origin = location.origin;
+      }
+
+      player = new YT.Player('p', {
+        videoId: id,
+        playerVars: vars,
+        events: {
+          onReady: function () {
+            ready = true;
+            applyState();
+            say({ e: 'ready' });
+          },
+          onStateChange: function (e) {
+            var s = e && typeof e.data !== 'undefined' ? e.data : null;
+            if (s !== lastState) {
+              lastState = s;
+              say({ e: 'state', s: s, state: s });
+            }
+            if (s === 1) {
+              say({ e: 'playing' });
+            } else if (s === 2) {
+              say({ e: 'paused' });
+            } else if (s === 3) {
+              say({ e: 'buffering' });
+            } else if (s === 0) {
+              say({ e: 'ended' });
+              try {
+                player.seekTo(0);
+                player.playVideo();
+              } catch (x) {}
+            }
+          },
+          onError: function (e) {
+            var code = e && typeof e.data !== 'undefined' ? e.data : -1;
+            say({ e: 'error', code: code });
+          }
+        }
+      });
+    }
+
+    addEventListener('message', function (ev) {
+      var d = ev && ev.data;
+      if (!d || d.nabd !== 'yt') return;
+
+      if (d.cmd === 'play') {
+        want = true;
+      } else if (d.cmd === 'pause') {
+        want = false;
+      } else if (d.cmd === 'mute') {
+        muted = true;
+      } else if (d.cmd === 'unmute') {
+        muted = false;
+      } else if (d.cmd === 'toggle') {
+        want = !want;
+      } else if (d.cmd === 'ping') {
+        say({ e: ready ? 'ready' : 'boot', state: lastState });
+        return;
+      } else if (d.cmd === 'load' && d.id) {
+        id = String(d.id).trim();
+        lastState = null;
+        if (player && typeof player.loadVideoById === 'function') {
+          try {
+            player.loadVideoById(id);
+            applyState();
+          } catch (e) {}
+        }
+        return;
+      }
+      applyState();
+    });
+  </script>
+</body>
+</html>
