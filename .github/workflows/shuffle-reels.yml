@@ -3,10 +3,14 @@ name: Shuffle Reels JSON
 on:
   schedule:
     - cron: "0 */3 * * *" # كل 3 ساعات
-  workflow_dispatch: # لتشغيله يدوياً متى أردت
+  workflow_dispatch: # تشغيل يدوي من تبويب Actions
 
 permissions:
   contents: write
+
+concurrency:
+  group: nabd-reels-queue
+  cancel-in-progress: false
 
 jobs:
   shuffle:
@@ -14,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -48,7 +54,31 @@ jobs:
 
       - name: Commit and push reels.json
         run: |
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
           git add reels.json
-          git diff --cached --quiet || (git commit -m "Periodic shuffle of reels.json" && git push)
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Periodic shuffle of reels.json"
+
+          for attempt in 1 2 3 4; do
+            echo "Push attempt $attempt..."
+            if git push origin HEAD:main; then
+              echo "Pushed successfully."
+              exit 0
+            fi
+            git fetch origin main
+            git merge --no-edit -X theirs origin/main || true
+            if git status --porcelain | grep -qE '^(UU|AA|DD|AU|UA|DU|UD)'; then
+              git checkout --theirs reels.json || true
+              git add reels.json
+              git commit --no-edit || true
+            fi
+          done
+
+          git push origin HEAD:main
