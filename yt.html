@@ -1,31 +1,238 @@
-<!doctype html>
-<html lang="ar"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>nabd yt player</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
-</head><body><div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
-<script>
-var q=new URLSearchParams(location.search), id=q.get('id');
-var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
-function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
-function apply(){ if(!ready) return; try{ muted?player.mute():player.unMute(); want?player.playVideo():player.pauseVideo(); }catch(e){} }
-function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3},
-    events:{
-      onReady:function(){ ready=true; apply(); say({e:'ready'}); },
-      onStateChange:function(e){
-        say({e:'state',s:e.data});
-        if(e.data===1) say({e:'playing'});
-        if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} }
-      },
-      onError:function(e){ say({e:'error',code:e.data}); }
-    }});
-}
-addEventListener('message',function(ev){
-  var d=ev.data; if(!d||d.nabd!=='yt') return;
-  if(d.cmd==='play') want=true; else if(d.cmd==='pause') want=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
-</script></body></html>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nabd YT Player</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    #player-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+    }
+    #player, #player iframe {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="player-wrap">
+    <div id="player"></div>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      let currentVideoId = extractVideoId(params.get("v") || params.get("id") || "");
+      let mutedState = params.get("muted") === "0" ? false : true;
+      let player = null;
+      let isReady = false;
+      let pendingAction = null;
+
+      function extractVideoId(input) {
+        if (!input) return "";
+        const s = String(input).trim();
+        const m = s.match(/(?:shorts\/|v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/);
+        if (m) return m[1];
+        return /^[A-Za-z0-9_-]{6,}$/.test(s) ? s : "";
+      }
+
+      function emit(payload) {
+        const msg = Object.assign({ source: "nabd-yt-player", videoId: currentVideoId }, payload);
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(msg, "*");
+          }
+        } catch (_) {}
+      }
+
+      function applyMute() {
+        if (!player || !isReady) return;
+        try {
+          if (mutedState) player.mute();
+          else player.unMute();
+          player.setVolume(mutedState ? 0 : 100);
+        } catch (_) {}
+      }
+
+      function runOrQueue(fn) {
+        if (player && isReady) {
+          fn();
+        } else {
+          pendingAction = fn;
+        }
+      }
+
+      function loadVideo(videoId, options = {}) {
+        const vid = extractVideoId(videoId);
+        if (!vid) return;
+
+        const autoplay = options.autoplay !== false;
+        const startSeconds = Number(options.start || 0);
+        if (typeof options.muted === "boolean") mutedState = options.muted;
+
+        currentVideoId = vid;
+
+        runOrQueue(() => {
+          applyMute();
+          try {
+            if (autoplay) {
+              player.loadVideoById({ videoId: vid, startSeconds });
+            } else {
+              player.cueVideoById({ videoId: vid, startSeconds });
+            }
+            emit({ type: "loading", videoId: vid });
+          } catch (_) {}
+        });
+      }
+
+      function preloadVideo(videoId) {
+        const vid = extractVideoId(videoId);
+        if (!vid || !player || !isReady) return;
+        try {
+          // تهيئة خفيفة عبر cue فقط إذا لم يكن هو الفيديو الحالي
+          if (vid !== currentVideoId && typeof player.cueVideoById === "function") {
+            emit({ type: "preloaded", videoId: vid });
+          }
+        } catch (_) {}
+      }
+
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || typeof data !== "object") return;
+
+        const action = data.type || data.action;
+        const vid = data.videoId || data.id || data.url;
+
+        switch (action) {
+          case "load":
+          case "loadVideo":
+            loadVideo(vid, {
+              autoplay: data.autoplay !== false,
+              start: data.start || 0,
+              muted: data.muted
+            });
+            break;
+
+          case "cue":
+            loadVideo(vid, { autoplay: false, start: data.start || 0, muted: data.muted });
+            break;
+
+          case "preload":
+            preloadVideo(vid);
+            break;
+
+          case "play":
+            runOrQueue(() => {
+              applyMute();
+              player.playVideo();
+            });
+            break;
+
+          case "pause":
+            runOrQueue(() => player.pauseVideo());
+            break;
+
+          case "togglePlay":
+            runOrQueue(() => {
+              const state = player.getPlayerState();
+              if (state === YT.PlayerState.PLAYING) player.pauseVideo();
+              else {
+                applyMute();
+                player.playVideo();
+              }
+            });
+            break;
+
+          case "setMuted":
+          case "mute":
+            mutedState = action === "mute" ? true : Boolean(data.muted);
+            runOrQueue(applyMute);
+            emit({ type: "muteState", muted: mutedState });
+            break;
+
+          case "unmute":
+            mutedState = false;
+            runOrQueue(applyMute);
+            emit({ type: "muteState", muted: false });
+            break;
+
+          case "seek":
+            runOrQueue(() => player.seekTo(Number(data.seconds || 0), true));
+            break;
+        }
+      });
+
+      // تحميل YouTube IFrame API مرة واحدة
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+
+      window.onYouTubeIframeAPIReady = function () {
+        player = new YT.Player("player", {
+          videoId: currentVideoId || undefined,
+          host: "https://www.youtube-nocookie.com",
+          playerVars: {
+            autoplay: currentVideoId ? 1 : 0,
+            mute: mutedState ? 1 : 0,
+            controls: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            rel: 0,
+            iv_load_policy: 3,
+            disablekb: 1,
+            fs: 0
+          },
+          events: {
+            onReady: function () {
+              isReady = true;
+              applyMute();
+              emit({ type: "ready", muted: mutedState });
+              if (pendingAction) {
+                const fn = pendingAction;
+                pendingAction = null;
+                fn();
+              }
+            },
+            onStateChange: function (e) {
+              const stateMap = {
+                [-1]: "unstarted",
+                0: "ended",
+                1: "playing",
+                2: "paused",
+                3: "buffering",
+                5: "cued"
+              };
+              const stateName = stateMap[e.data] || "unknown";
+              emit({ type: "stateChange", state: e.data, stateName });
+
+              if (e.data === YT.PlayerState.ENDED && currentVideoId) {
+                try {
+                  player.seekTo(0, true);
+                  player.playVideo();
+                } catch (_) {}
+              }
+            },
+            onError: function (e) {
+              emit({ type: "error", code: e.data });
+            }
+          }
+        });
+      };
+    })();
+  </script>
+</body>
+</html>
