@@ -19,6 +19,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Set up Python
@@ -32,6 +33,7 @@ jobs:
       - name: Commit and push changes
         run: |
           set -e
+          echo "RUNNING_NEW_PUSH_LOGIC"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
@@ -45,9 +47,9 @@ jobs:
 
           git commit -m "Auto-update reels.json from YouTube channels"
 
-          for attempt in 1 2 3 4; do
+          for attempt in 1 2 3 4 5; do
             echo "Push attempt $attempt..."
-            if git push origin HEAD:main; then
+            if git push origin HEAD:refs/heads/main; then
               echo "Pushed successfully."
               exit 0
             fi
@@ -60,6 +62,7 @@ jobs:
               [ -f channels_cache.json ] && git add channels_cache.json
               git commit --no-edit || true
             fi
+            sleep 2
           done
 
-          git push origin HEAD:main
+          git push origin HEAD:refs/heads/main
