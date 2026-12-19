@@ -1,0 +1,54 @@
+name: Shuffle Reels JSON
+
+on:
+  schedule:
+    - cron: "0 */3 * * *" # كل 3 ساعات
+  workflow_dispatch: # لتشغيله يدوياً متى أردت
+
+permissions:
+  contents: write
+
+jobs:
+  shuffle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Shuffle reels.json only
+        run: |
+          python - <<'EOF'
+          import json, random
+
+          path = "reels.json"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          if not isinstance(data, list) or len(data) < 2:
+              raise SystemExit("reels.json must be a non-empty list")
+
+          old_order = [item.get("id") for item in data]
+          shuffled = data[:]
+
+          # ضمان تغير الترتيب فعلياً مقارنة بالترتيب السابق
+          for _ in range(10):
+              random.shuffle(shuffled)
+              if [item.get("id") for item in shuffled] != old_order:
+                  break
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(shuffled, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          EOF
+
+      - name: Commit and push reels.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reels.json
+          git diff --cached --quiet || (git commit -m "Periodic shuffle of reels.json" && git push)
