@@ -9,51 +9,32 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 .slot{position:absolute;inset:0;opacity:0;z-index:1;pointer-events:none}
 .slot.front{opacity:1;z-index:2}
 .slot iframe{width:100%;height:100%;border:0;display:block}
-#dbg{position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;z-index:99;background:rgba(0,0,0,.8);color:#7CFC9A;font:12px/1.5 monospace;padding:8px;direction:ltr;white-space:pre-wrap}
 </style>
 </head>
 <body>
-<!-- نسخة 2: مشغّلان داخل صفحة واحدة تُحمَّل مرة واحدة. الأمامي يعرض، والخلفي يحمّل الفيديو التالي مسبقاً ثم يتبدّل فوراً.
-     عند فتح هذه الصفحة مباشرة في المتصفح تعمل كصفحة فحص وتعرض سجل الأحداث. -->
+<!-- مشغّلان داخل صفحة واحدة تُحمَّل مرة واحدة: الأمامي يعرض، والخلفي يحمّل الفيديو التالي مسبقاً ثم يتبدّل فوراً -->
 <div class="slot front" id="sA"><div id="pA"></div></div>
 <div class="slot" id="sB"><div id="pB"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
 (function(){
   'use strict';
-  var VERSION = 2;
   var params = new URLSearchParams(location.search);
-  var standalone = (window.parent === window);
   var slots = [mk('A'), mk('B')];
-  var front = 0, allReady = false, queue = [], apiOk = false;
-
-  var dbg = null;
-  if(standalone){ dbg = document.createElement('div'); dbg.id = 'dbg'; document.body.appendChild(dbg); }
-  function log(t){ if(dbg){ dbg.textContent += t + '\n'; dbg.scrollTop = dbg.scrollHeight; } }
+  var front = 0, apiReady = 0, allReady = false, queue = [];
 
   function mk(n){ return { n:n, el:document.getElementById('s'+n), host:'p'+n, p:null, ready:false, id:'', pre:false }; }
-  function emit(o){
-    o.nabd = 'yt-evt';
-    log('→ ' + JSON.stringify(o));
-    if(!standalone){ try{ window.parent.postMessage(o, '*'); }catch(e){} }
-  }
+  function emit(o){ o.nabd = 'yt-evt'; try{ window.parent.postMessage(o, '*'); }catch(e){} }
   function F(){ return slots[front]; }
   function B(){ return slots[1-front]; }
 
-  // تحميل مكتبة يوتيوب مع مهلة واضحة
-  var sc = document.createElement('script');
-  sc.src = 'https://www.youtube.com/iframe_api';
-  sc.onerror = function(){ log('! iframe_api failed to load'); emit({ e:'error', code:'api', id:'' }); };
-  document.head.appendChild(sc);
-  setTimeout(function(){ if(!apiOk){ log('! YT API timeout'); emit({ e:'error', code:'api', id:'' }); } }, 8000);
-
   window.onYouTubeIframeAPIReady = function(){
-    apiOk = true; log('YT API ready');
     slots.forEach(function(s){
       s.p = new YT.Player(s.host, {
         width:'100%', height:'100%',
         playerVars:{ autoplay:0, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, enablejsapi:1, origin:location.origin },
         events:{
-          onReady:function(){ s.ready = true; log('slot ' + s.n + ' ready'); if(s === slots[0]) onFrontReady(); },
+          onReady:function(){ s.ready = true; apiReady++; if(apiReady === 2) onAllReady(); },
           onStateChange:function(e){ onState(s, e); },
           onError:function(e){ onErr(s, e); }
         }
@@ -61,21 +42,20 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
     });
   };
 
-  function onFrontReady(){
-    if(allReady) return;
+  function onAllReady(){
     allReady = true;
-    emit({ e:'ready', v:VERSION });
+    emit({ e:'ready' });
     var q = queue; queue = [];
     q.forEach(run);
+    // توافق مع الروابط القديمة ?id=
     var legacy = params.get('id');
     if(legacy && !params.get('hub')) run({ cmd:'load', id:legacy });
-    if(standalone && !legacy) run({ cmd:'load', id:'jNQXAC9IVRw' }); // فيديو تجريبي عند الفتح المباشر
   }
 
   function onState(s, e){
-    log('state ' + s.n + ' = ' + e.data + (s === F() ? ' (front)' : ' (standby)'));
-    if(s !== F()){
-      // الخلفي: بعد أول إطار نوقفه ليبقى مخزَّناً وجاهزاً للتبديل
+    var isFront = (s === F());
+    if(!isFront){
+      // الخلفي: بعد أن يبدأ التحميل نوقفه عند أول إطار ليبقى مخزَّناً وجاهزاً للتبديل
       if(s.pre && e.data === 1){ s.pre = false; try{ s.p.pauseVideo(); s.p.seekTo(0, true); }catch(_){} }
       return;
     }
@@ -85,12 +65,11 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
   }
 
   function onErr(s, e){
-    log('error ' + s.n + ' = ' + e.data);
     if(s === F()) emit({ e:'error', code:e.data, id:s.id });
     else { s.id = ''; s.pre = false; }
   }
 
-  function doLoad(id){
+  function doLoad(id, mute){
     var f = F(), b = B();
     if(f.id === id){ try{ f.p.playVideo(); }catch(_){} return; }
     if(b.id === id && b.ready){
@@ -101,7 +80,6 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
       b.el.classList.add('front'); f.el.classList.remove('front');
       f.id = ''; f.pre = false;
       try{ b.p.mute(); b.p.seekTo(0, true); b.p.playVideo(); }catch(_){}
-      log('swap -> ' + b.n);
       return;
     }
     f.id = id; f.pre = false;
@@ -110,18 +88,17 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 
   function doPreload(id){
     var b = B();
-    if(!id || !b.ready || b.id === id || F().id === id) return;
+    if(!id || b.id === id || F().id === id) return;
     b.id = id; b.pre = true;
     try{ b.p.mute(); b.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
   }
 
   function run(d){
     if(!d) return;
-    log('← ' + JSON.stringify(d));
     var f = F();
     try{
       switch(d.cmd){
-        case 'load': doLoad(d.id); break;
+        case 'load': doLoad(d.id, d.mute !== false); break;
         case 'preload': doPreload(d.id); break;
         case 'play': f.p.playVideo(); break;
         case 'pause': f.p.pauseVideo(); break;
