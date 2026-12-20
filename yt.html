@@ -1,35 +1,146 @@
-<!doctype html>
-<html lang="ar"><head><meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>nabd yt player</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
-</head><body><div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
+<title>nabd yt hub</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+.slot{position:absolute;inset:0;opacity:0;z-index:1;pointer-events:none}
+.slot.front{opacity:1;z-index:2}
+.slot iframe{width:100%;height:100%;border:0;display:block}
+#dbg{position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;z-index:99;background:rgba(0,0,0,.8);color:#7CFC9A;font:12px/1.5 monospace;padding:8px;direction:ltr;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<!-- نسخة 2: مشغّلان داخل صفحة واحدة تُحمَّل مرة واحدة. الأمامي يعرض، والخلفي يحمّل الفيديو التالي مسبقاً ثم يتبدّل فوراً.
+     عند فتح هذه الصفحة مباشرة في المتصفح تعمل كصفحة فحص وتعرض سجل الأحداث. -->
+<div class="slot front" id="sA"><div id="pA"></div></div>
+<div class="slot" id="sB"><div id="pB"></div></div>
 <script>
-var q=new URLSearchParams(location.search), id=q.get('id');
-var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
-function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
-function apply(){ if(!ready) return; try{ muted?player.mute():player.unMute(); want?player.playVideo():player.pauseVideo(); }catch(e){} }
-function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3},
-    events:{
-      onReady:function(){ ready=true; apply(); say({e:'ready'}); },
-      onStateChange:function(e){
-        say({e:'state',s:e.data});
-        if(e.data===1) say({e:'playing'});
-        if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} }
-      },
-      onError:function(e){ say({e:'error',code:e.data}); }
-    }});
-}
-addEventListener('message',function(ev){
-  var d=ev.data; if(!d||d.nabd!=='yt') return;
-  if(d.cmd==='play') want=true; else if(d.cmd==='pause') want=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
-</script></body></html>ant=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
-</script></body></html>
+(function(){
+  'use strict';
+  var VERSION = 2;
+  var params = new URLSearchParams(location.search);
+  var standalone = (window.parent === window);
+  var slots = [mk('A'), mk('B')];
+  var front = 0, allReady = false, queue = [], apiOk = false;
+
+  var dbg = null;
+  if(standalone){ dbg = document.createElement('div'); dbg.id = 'dbg'; document.body.appendChild(dbg); }
+  function log(t){ if(dbg){ dbg.textContent += t + '\n'; dbg.scrollTop = dbg.scrollHeight; } }
+
+  function mk(n){ return { n:n, el:document.getElementById('s'+n), host:'p'+n, p:null, ready:false, id:'', pre:false }; }
+  function emit(o){
+    o.nabd = 'yt-evt';
+    log('→ ' + JSON.stringify(o));
+    if(!standalone){ try{ window.parent.postMessage(o, '*'); }catch(e){} }
+  }
+  function F(){ return slots[front]; }
+  function B(){ return slots[1-front]; }
+
+  // تحميل مكتبة يوتيوب مع مهلة واضحة
+  var sc = document.createElement('script');
+  sc.src = 'https://www.youtube.com/iframe_api';
+  sc.onerror = function(){ log('! iframe_api failed to load'); emit({ e:'error', code:'api', id:'' }); };
+  document.head.appendChild(sc);
+  setTimeout(function(){ if(!apiOk){ log('! YT API timeout'); emit({ e:'error', code:'api', id:'' }); } }, 8000);
+
+  window.onYouTubeIframeAPIReady = function(){
+    apiOk = true; log('YT API ready');
+    slots.forEach(function(s){
+      s.p = new YT.Player(s.host, {
+        width:'100%', height:'100%',
+        playerVars:{ autoplay:0, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, enablejsapi:1, origin:location.origin },
+        events:{
+          onReady:function(){ s.ready = true; log('slot ' + s.n + ' ready'); if(s === slots[0]) onFrontReady(); },
+          onStateChange:function(e){ onState(s, e); },
+          onError:function(e){ onErr(s, e); }
+        }
+      });
+    });
+  };
+
+  function onFrontReady(){
+    if(allReady) return;
+    allReady = true;
+    emit({ e:'ready', v:VERSION });
+    var q = queue; queue = [];
+    q.forEach(run);
+    var legacy = params.get('id');
+    if(legacy && !params.get('hub')) run({ cmd:'load', id:legacy });
+    if(standalone && !legacy) run({ cmd:'load', id:'jNQXAC9IVRw' }); // فيديو تجريبي عند الفتح المباشر
+  }
+
+  function onState(s, e){
+    log('state ' + s.n + ' = ' + e.data + (s === F() ? ' (front)' : ' (standby)'));
+    if(s !== F()){
+      // الخلفي: بعد أول إطار نوقفه ليبقى مخزَّناً وجاهزاً للتبديل
+      if(s.pre && e.data === 1){ s.pre = false; try{ s.p.pauseVideo(); s.p.seekTo(0, true); }catch(_){} }
+      return;
+    }
+    emit({ e:'state', s:e.data, id:s.id });
+    if(e.data === 1) emit({ e:'playing', id:s.id });
+    if(e.data === 0){ try{ s.p.seekTo(0, true); s.p.playVideo(); }catch(_){} } // تكرار
+  }
+
+  function onErr(s, e){
+    log('error ' + s.n + ' = ' + e.data);
+    if(s === F()) emit({ e:'error', code:e.data, id:s.id });
+    else { s.id = ''; s.pre = false; }
+  }
+
+  function doLoad(id){
+    var f = F(), b = B();
+    if(f.id === id){ try{ f.p.playVideo(); }catch(_){} return; }
+    if(b.id === id && b.ready){
+      // تبديل فوري: الفيديو جاهز مسبقاً في المشغّل الخلفي
+      b.pre = false;
+      try{ f.p.pauseVideo(); }catch(_){}
+      front = 1 - front;
+      b.el.classList.add('front'); f.el.classList.remove('front');
+      f.id = ''; f.pre = false;
+      try{ b.p.mute(); b.p.seekTo(0, true); b.p.playVideo(); }catch(_){}
+      log('swap -> ' + b.n);
+      return;
+    }
+    f.id = id; f.pre = false;
+    try{ f.p.mute(); f.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
+  }
+
+  function doPreload(id){
+    var b = B();
+    if(!id || !b.ready || b.id === id || F().id === id) return;
+    b.id = id; b.pre = true;
+    try{ b.p.mute(); b.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
+  }
+
+  function run(d){
+    if(!d) return;
+    log('← ' + JSON.stringify(d));
+    var f = F();
+    try{
+      switch(d.cmd){
+        case 'load': doLoad(d.id); break;
+        case 'preload': doPreload(d.id); break;
+        case 'play': f.p.playVideo(); break;
+        case 'pause': f.p.pauseVideo(); break;
+        case 'mute': f.p.mute(); break;
+        case 'unmute': f.p.unMute(); break;
+      }
+    }catch(_){}
+  }
+
+  window.addEventListener('message', function(ev){
+    var d = ev.data;
+    if(!d || d.nabd !== 'yt') return;
+    if(!allReady){
+      if(d.cmd === 'load' || d.cmd === 'preload') queue = queue.filter(function(q){ return q.cmd !== d.cmd; });
+      queue.push(d); return;
+    }
+    run(d);
+  });
+})();
+</script>
+</body>
+</html>
