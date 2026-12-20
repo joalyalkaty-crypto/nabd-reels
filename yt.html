@@ -1,238 +1,123 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Nabd YT Player</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background: #000;
-      overflow: hidden;
-      touch-action: manipulation;
-    }
-    #player-wrap {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      background: #000;
-    }
-    #player, #player iframe {
-      position: absolute;
-      inset: 0;
-      width: 100% !important;
-      height: 100% !important;
-      border: 0;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>nabd yt hub</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+.slot{position:absolute;inset:0;opacity:0;z-index:1;pointer-events:none}
+.slot.front{opacity:1;z-index:2}
+.slot iframe{width:100%;height:100%;border:0;display:block}
+</style>
 </head>
 <body>
-  <div id="player-wrap">
-    <div id="player"></div>
-  </div>
+<!-- مشغّلان داخل صفحة واحدة تُحمَّل مرة واحدة: الأمامي يعرض، والخلفي يحمّل الفيديو التالي مسبقاً ثم يتبدّل فوراً -->
+<div class="slot front" id="sA"><div id="pA"></div></div>
+<div class="slot" id="sB"><div id="pB"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+(function(){
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var slots = [mk('A'), mk('B')];
+  var front = 0, apiReady = 0, allReady = false, queue = [];
 
-  <script>
-    (function () {
-      const params = new URLSearchParams(window.location.search);
-      let currentVideoId = extractVideoId(params.get("v") || params.get("id") || "");
-      let mutedState = params.get("muted") === "0" ? false : true;
-      let player = null;
-      let isReady = false;
-      let pendingAction = null;
+  function mk(n){ return { n:n, el:document.getElementById('s'+n), host:'p'+n, p:null, ready:false, id:'', pre:false }; }
+  function emit(o){ o.nabd = 'yt-evt'; try{ window.parent.postMessage(o, '*'); }catch(e){} }
+  function F(){ return slots[front]; }
+  function B(){ return slots[1-front]; }
 
-      function extractVideoId(input) {
-        if (!input) return "";
-        const s = String(input).trim();
-        const m = s.match(/(?:shorts\/|v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/);
-        if (m) return m[1];
-        return /^[A-Za-z0-9_-]{6,}$/.test(s) ? s : "";
-      }
-
-      function emit(payload) {
-        const msg = Object.assign({ source: "nabd-yt-player", videoId: currentVideoId }, payload);
-        try {
-          if (window.parent && window.parent !== window) {
-            window.parent.postMessage(msg, "*");
-          }
-        } catch (_) {}
-      }
-
-      function applyMute() {
-        if (!player || !isReady) return;
-        try {
-          if (mutedState) player.mute();
-          else player.unMute();
-          player.setVolume(mutedState ? 0 : 100);
-        } catch (_) {}
-      }
-
-      function runOrQueue(fn) {
-        if (player && isReady) {
-          fn();
-        } else {
-          pendingAction = fn;
-        }
-      }
-
-      function loadVideo(videoId, options = {}) {
-        const vid = extractVideoId(videoId);
-        if (!vid) return;
-
-        const autoplay = options.autoplay !== false;
-        const startSeconds = Number(options.start || 0);
-        if (typeof options.muted === "boolean") mutedState = options.muted;
-
-        currentVideoId = vid;
-
-        runOrQueue(() => {
-          applyMute();
-          try {
-            if (autoplay) {
-              player.loadVideoById({ videoId: vid, startSeconds });
-            } else {
-              player.cueVideoById({ videoId: vid, startSeconds });
-            }
-            emit({ type: "loading", videoId: vid });
-          } catch (_) {}
-        });
-      }
-
-      function preloadVideo(videoId) {
-        const vid = extractVideoId(videoId);
-        if (!vid || !player || !isReady) return;
-        try {
-          // تهيئة خفيفة عبر cue فقط إذا لم يكن هو الفيديو الحالي
-          if (vid !== currentVideoId && typeof player.cueVideoById === "function") {
-            emit({ type: "preloaded", videoId: vid });
-          }
-        } catch (_) {}
-      }
-
-      window.addEventListener("message", (event) => {
-        const data = event.data;
-        if (!data || typeof data !== "object") return;
-
-        const action = data.type || data.action;
-        const vid = data.videoId || data.id || data.url;
-
-        switch (action) {
-          case "load":
-          case "loadVideo":
-            loadVideo(vid, {
-              autoplay: data.autoplay !== false,
-              start: data.start || 0,
-              muted: data.muted
-            });
-            break;
-
-          case "cue":
-            loadVideo(vid, { autoplay: false, start: data.start || 0, muted: data.muted });
-            break;
-
-          case "preload":
-            preloadVideo(vid);
-            break;
-
-          case "play":
-            runOrQueue(() => {
-              applyMute();
-              player.playVideo();
-            });
-            break;
-
-          case "pause":
-            runOrQueue(() => player.pauseVideo());
-            break;
-
-          case "togglePlay":
-            runOrQueue(() => {
-              const state = player.getPlayerState();
-              if (state === YT.PlayerState.PLAYING) player.pauseVideo();
-              else {
-                applyMute();
-                player.playVideo();
-              }
-            });
-            break;
-
-          case "setMuted":
-          case "mute":
-            mutedState = action === "mute" ? true : Boolean(data.muted);
-            runOrQueue(applyMute);
-            emit({ type: "muteState", muted: mutedState });
-            break;
-
-          case "unmute":
-            mutedState = false;
-            runOrQueue(applyMute);
-            emit({ type: "muteState", muted: false });
-            break;
-
-          case "seek":
-            runOrQueue(() => player.seekTo(Number(data.seconds || 0), true));
-            break;
+  window.onYouTubeIframeAPIReady = function(){
+    slots.forEach(function(s){
+      s.p = new YT.Player(s.host, {
+        width:'100%', height:'100%',
+        playerVars:{ autoplay:0, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, enablejsapi:1, origin:location.origin },
+        events:{
+          onReady:function(){ s.ready = true; apiReady++; if(apiReady === 2) onAllReady(); },
+          onStateChange:function(e){ onState(s, e); },
+          onError:function(e){ onErr(s, e); }
         }
       });
+    });
+  };
 
-      // تحميل YouTube IFrame API مرة واحدة
-      const tag = document.createElement("script");
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(tag);
+  function onAllReady(){
+    allReady = true;
+    emit({ e:'ready' });
+    var q = queue; queue = [];
+    q.forEach(run);
+    // توافق مع الروابط القديمة ?id=
+    var legacy = params.get('id');
+    if(legacy && !params.get('hub')) run({ cmd:'load', id:legacy });
+  }
 
-      window.onYouTubeIframeAPIReady = function () {
-        player = new YT.Player("player", {
-          videoId: currentVideoId || undefined,
-          host: "https://www.youtube-nocookie.com",
-          playerVars: {
-            autoplay: currentVideoId ? 1 : 0,
-            mute: mutedState ? 1 : 0,
-            controls: 0,
-            modestbranding: 1,
-            playsinline: 1,
-            rel: 0,
-            iv_load_policy: 3,
-            disablekb: 1,
-            fs: 0
-          },
-          events: {
-            onReady: function () {
-              isReady = true;
-              applyMute();
-              emit({ type: "ready", muted: mutedState });
-              if (pendingAction) {
-                const fn = pendingAction;
-                pendingAction = null;
-                fn();
-              }
-            },
-            onStateChange: function (e) {
-              const stateMap = {
-                [-1]: "unstarted",
-                0: "ended",
-                1: "playing",
-                2: "paused",
-                3: "buffering",
-                5: "cued"
-              };
-              const stateName = stateMap[e.data] || "unknown";
-              emit({ type: "stateChange", state: e.data, stateName });
+  function onState(s, e){
+    var isFront = (s === F());
+    if(!isFront){
+      // الخلفي: بعد أن يبدأ التحميل نوقفه عند أول إطار ليبقى مخزَّناً وجاهزاً للتبديل
+      if(s.pre && e.data === 1){ s.pre = false; try{ s.p.pauseVideo(); s.p.seekTo(0, true); }catch(_){} }
+      return;
+    }
+    emit({ e:'state', s:e.data, id:s.id });
+    if(e.data === 1) emit({ e:'playing', id:s.id });
+    if(e.data === 0){ try{ s.p.seekTo(0, true); s.p.playVideo(); }catch(_){} } // تكرار
+  }
 
-              if (e.data === YT.PlayerState.ENDED && currentVideoId) {
-                try {
-                  player.seekTo(0, true);
-                  player.playVideo();
-                } catch (_) {}
-              }
-            },
-            onError: function (e) {
-              emit({ type: "error", code: e.data });
-            }
-          }
-        });
-      };
-    })();
-  </script>
+  function onErr(s, e){
+    if(s === F()) emit({ e:'error', code:e.data, id:s.id });
+    else { s.id = ''; s.pre = false; }
+  }
+
+  function doLoad(id, mute){
+    var f = F(), b = B();
+    if(f.id === id){ try{ f.p.playVideo(); }catch(_){} return; }
+    if(b.id === id && b.ready){
+      // تبديل فوري: الفيديو جاهز مسبقاً في المشغّل الخلفي
+      b.pre = false;
+      try{ f.p.pauseVideo(); }catch(_){}
+      front = 1 - front;
+      b.el.classList.add('front'); f.el.classList.remove('front');
+      f.id = ''; f.pre = false;
+      try{ b.p.mute(); b.p.seekTo(0, true); b.p.playVideo(); }catch(_){}
+      return;
+    }
+    f.id = id; f.pre = false;
+    try{ f.p.mute(); f.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
+  }
+
+  function doPreload(id){
+    var b = B();
+    if(!id || b.id === id || F().id === id) return;
+    b.id = id; b.pre = true;
+    try{ b.p.mute(); b.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
+  }
+
+  function run(d){
+    if(!d) return;
+    var f = F();
+    try{
+      switch(d.cmd){
+        case 'load': doLoad(d.id, d.mute !== false); break;
+        case 'preload': doPreload(d.id); break;
+        case 'play': f.p.playVideo(); break;
+        case 'pause': f.p.pauseVideo(); break;
+        case 'mute': f.p.mute(); break;
+        case 'unmute': f.p.unMute(); break;
+      }
+    }catch(_){}
+  }
+
+  window.addEventListener('message', function(ev){
+    var d = ev.data;
+    if(!d || d.nabd !== 'yt') return;
+    if(!allReady){
+      if(d.cmd === 'load' || d.cmd === 'preload') queue = queue.filter(function(q){ return q.cmd !== d.cmd; });
+      queue.push(d); return;
+    }
+    run(d);
+  });
+})();
+</script>
 </body>
 </html>
