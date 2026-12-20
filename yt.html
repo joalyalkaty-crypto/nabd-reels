@@ -6,127 +6,139 @@
 <title>nabd yt hub</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
-.slot{position:absolute;inset:0;opacity:0;z-index:1;pointer-events:none}
-.slot.front{opacity:1;z-index:2}
-.slot iframe{width:100%;height:100%;border:0;display:block}
-#dbg{position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;z-index:99;background:rgba(0,0,0,.8);color:#7CFC9A;font:12px/1.5 monospace;padding:8px;direction:ltr;white-space:pre-wrap}
+#wrap{position:absolute;inset:0;background:#000}
+#player,#player iframe{position:absolute;inset:0;width:100%!important;height:100%!important;border:0;display:block}
 </style>
 </head>
 <body>
-<!-- نسخة 2: مشغّلان داخل صفحة واحدة تُحمَّل مرة واحدة. الأمامي يعرض، والخلفي يحمّل الفيديو التالي مسبقاً ثم يتبدّل فوراً.
-     عند فتح هذه الصفحة مباشرة في المتصفح تعمل كصفحة فحص وتعرض سجل الأحداث. -->
-<div class="slot front" id="sA"><div id="pA"></div></div>
-<div class="slot" id="sB"><div id="pB"></div></div>
+<div id="wrap"><div id="player"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
 (function(){
   'use strict';
-  var VERSION = 2;
   var params = new URLSearchParams(location.search);
-  var standalone = (window.parent === window);
-  var slots = [mk('A'), mk('B')];
-  var front = 0, allReady = false, queue = [], apiOk = false;
+  var player = null;
+  var apiReady = false;
+  var currentId = '';
+  var pendingLoad = null;
+  var desiredMute = params.get('muted') === '0' ? false : true;
 
-  var dbg = null;
-  if(standalone){ dbg = document.createElement('div'); dbg.id = 'dbg'; document.body.appendChild(dbg); }
-  function log(t){ if(dbg){ dbg.textContent += t + '\n'; dbg.scrollTop = dbg.scrollHeight; } }
-
-  function mk(n){ return { n:n, el:document.getElementById('s'+n), host:'p'+n, p:null, ready:false, id:'', pre:false }; }
   function emit(o){
     o.nabd = 'yt-evt';
-    log('→ ' + JSON.stringify(o));
-    if(!standalone){ try{ window.parent.postMessage(o, '*'); }catch(e){} }
+    try{ window.parent.postMessage(o, '*'); }catch(_){}
   }
-  function F(){ return slots[front]; }
-  function B(){ return slots[1-front]; }
 
-  // تحميل مكتبة يوتيوب مع مهلة واضحة
-  var sc = document.createElement('script');
-  sc.src = 'https://www.youtube.com/iframe_api';
-  sc.onerror = function(){ log('! iframe_api failed to load'); emit({ e:'error', code:'api', id:'' }); };
-  document.head.appendChild(sc);
-  setTimeout(function(){ if(!apiOk){ log('! YT API timeout'); emit({ e:'error', code:'api', id:'' }); } }, 8000);
+  function applyMute(mute){
+    if(!player || !apiReady) return;
+    try{
+      if(mute){ player.mute(); player.setVolume(0); }
+      else{ player.unMute(); player.setVolume(100); }
+    }catch(_){}
+  }
+
+  var originVal = (location.origin && location.origin !== 'null') ? location.origin : undefined;
 
   window.onYouTubeIframeAPIReady = function(){
-    apiOk = true; log('YT API ready');
-    slots.forEach(function(s){
-      s.p = new YT.Player(s.host, {
-        width:'100%', height:'100%',
-        playerVars:{ autoplay:0, controls:0, disablekb:1, fs:0, iv_load_policy:3, modestbranding:1, playsinline:1, rel:0, enablejsapi:1, origin:location.origin },
-        events:{
-          onReady:function(){ s.ready = true; log('slot ' + s.n + ' ready'); if(s === slots[0]) onFrontReady(); },
-          onStateChange:function(e){ onState(s, e); },
-          onError:function(e){ onErr(s, e); }
+    var vars = {
+      autoplay:0,
+      controls:0,
+      disablekb:1,
+      fs:0,
+      iv_load_policy:3,
+      modestbranding:1,
+      playsinline:1,
+      rel:0,
+      enablejsapi:1
+    };
+    if(originVal) vars.origin = originVal;
+
+    player = new YT.Player('player', {
+      width:'100%',
+      height:'100%',
+      host:'https://www.youtube-nocookie.com',
+      playerVars: vars,
+      events:{
+        onReady:function(){
+          apiReady = true;
+          applyMute(desiredMute);
+          emit({ e:'ready', hub:true });
+
+          if(pendingLoad){
+            var p = pendingLoad;
+            pendingLoad = null;
+            doLoad(p.id, p.mute);
+            return;
+          }
+
+          var legacy = params.get('id');
+          if(legacy && !params.get('hub') && !currentId){
+            doLoad(legacy, desiredMute);
+          }
+        },
+        onStateChange:function(e){
+          emit({ e:'state', s:e.data, id:currentId });
+          if(e.data === 1){
+            emit({ e:'playing', id:currentId });
+          }
+          if(e.data === 0 && currentId){
+            try{ player.seekTo(0, true); player.playVideo(); }catch(_){}
+          }
+        },
+        onError:function(e){
+          emit({ e:'error', code:e && e.data, id:currentId });
         }
-      });
+      }
     });
   };
 
-  function onFrontReady(){
-    if(allReady) return;
-    allReady = true;
-    emit({ e:'ready', v:VERSION });
-    var q = queue; queue = [];
-    q.forEach(run);
-    var legacy = params.get('id');
-    if(legacy && !params.get('hub')) run({ cmd:'load', id:legacy });
-    if(standalone && !legacy) run({ cmd:'load', id:'jNQXAC9IVRw' }); // فيديو تجريبي عند الفتح المباشر
-  }
+  function doLoad(id, mute){
+    if(!id) return;
+    if(typeof mute === 'boolean') desiredMute = mute;
 
-  function onState(s, e){
-    log('state ' + s.n + ' = ' + e.data + (s === F() ? ' (front)' : ' (standby)'));
-    if(s !== F()){
-      // الخلفي: بعد أول إطار نوقفه ليبقى مخزَّناً وجاهزاً للتبديل
-      if(s.pre && e.data === 1){ s.pre = false; try{ s.p.pauseVideo(); s.p.seekTo(0, true); }catch(_){} }
+    if(!apiReady || !player){
+      pendingLoad = { id:id, mute:desiredMute };
       return;
     }
-    emit({ e:'state', s:e.data, id:s.id });
-    if(e.data === 1) emit({ e:'playing', id:s.id });
-    if(e.data === 0){ try{ s.p.seekTo(0, true); s.p.playVideo(); }catch(_){} } // تكرار
-  }
 
-  function onErr(s, e){
-    log('error ' + s.n + ' = ' + e.data);
-    if(s === F()) emit({ e:'error', code:e.data, id:s.id });
-    else { s.id = ''; s.pre = false; }
-  }
-
-  function doLoad(id){
-    var f = F(), b = B();
-    if(f.id === id){ try{ f.p.playVideo(); }catch(_){} return; }
-    if(b.id === id && b.ready){
-      // تبديل فوري: الفيديو جاهز مسبقاً في المشغّل الخلفي
-      b.pre = false;
-      try{ f.p.pauseVideo(); }catch(_){}
-      front = 1 - front;
-      b.el.classList.add('front'); f.el.classList.remove('front');
-      f.id = ''; f.pre = false;
-      try{ b.p.mute(); b.p.seekTo(0, true); b.p.playVideo(); }catch(_){}
-      log('swap -> ' + b.n);
+    if(currentId === id){
+      applyMute(desiredMute);
+      try{ player.playVideo(); }catch(_){}
       return;
     }
-    f.id = id; f.pre = false;
-    try{ f.p.mute(); f.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
-  }
 
-  function doPreload(id){
-    var b = B();
-    if(!id || !b.ready || b.id === id || F().id === id) return;
-    b.id = id; b.pre = true;
-    try{ b.p.mute(); b.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
+    currentId = id;
+    applyMute(desiredMute);
+    emit({ e:'loading', id:id });
+    try{
+      player.loadVideoById({ videoId:id, startSeconds:0 });
+    }catch(_){}
   }
 
   function run(d){
-    if(!d) return;
-    log('← ' + JSON.stringify(d));
-    var f = F();
+    if(!d || !d.cmd) return;
     try{
       switch(d.cmd){
-        case 'load': doLoad(d.id); break;
-        case 'preload': doPreload(d.id); break;
-        case 'play': f.p.playVideo(); break;
-        case 'pause': f.p.pauseVideo(); break;
-        case 'mute': f.p.mute(); break;
-        case 'unmute': f.p.unMute(); break;
+        case 'ping':
+          emit({ e:'pong', ready:apiReady, hub:true });
+          break;
+        case 'load':
+          doLoad(d.id, d.mute);
+          break;
+        case 'play':
+          applyMute(desiredMute);
+          player && player.playVideo();
+          break;
+        case 'pause':
+          player && player.pauseVideo();
+          break;
+        case 'mute':
+          desiredMute = true;
+          applyMute(true);
+          break;
+        case 'unmute':
+          desiredMute = false;
+          applyMute(false);
+          break;
       }
     }catch(_){}
   }
@@ -134,9 +146,15 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
   window.addEventListener('message', function(ev){
     var d = ev.data;
     if(!d || d.nabd !== 'yt') return;
-    if(!allReady){
-      if(d.cmd === 'load' || d.cmd === 'preload') queue = queue.filter(function(q){ return q.cmd !== d.cmd; });
-      queue.push(d); return;
+    if(d.cmd === 'ping'){
+      emit({ e:'pong', ready:apiReady, hub:true });
+      return;
+    }
+    if(!apiReady){
+      if(d.cmd === 'load'){
+        pendingLoad = { id:d.id, mute:d.mute };
+      }
+      return;
     }
     run(d);
   });
