@@ -1,204 +1,35 @@
-<!DOCTYPE html>
-<html lang="ar">
-<head>
-<meta charset="UTF-8">
+<!doctype html>
+<html lang="ar"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>nabd yt hub</title>
-<style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden}
-.slot{position:absolute;inset:0;opacity:0;z-index:1;pointer-events:none;transition:opacity .12s linear}
-.slot.front{opacity:1;z-index:2}
-.slot iframe{width:100%;height:100%;border:0;display:block}
-</style>
-</head>
-<body>
-<div class="slot front" id="sA"><div id="pA"></div></div>
-<div class="slot" id="sB"><div id="pB"></div></div>
+<title>nabd yt player</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+</head><body><div id="p"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-(function(){
-  'use strict';
-  var params = new URLSearchParams(location.search);
-  var slots = [mk('A'), mk('B')];
-  var front = 0, apiReady = 0, allReady = false, queue = [];
-  var desiredMute = params.get('muted') === '0' ? false : true;
-
-  function mk(n){
-    return { n:n, el:document.getElementById('s'+n), host:'p'+n, p:null, ready:false, id:'', pre:false };
-  }
-  function emit(o){
-    o.nabd = 'yt-evt';
-    try{ window.parent.postMessage(o, '*'); }catch(_){}
-  }
-  function F(){ return slots[front]; }
-  function B(){ return slots[1 - front]; }
-
-  function applyMute(player, mute){
-    if(!player) return;
-    try{
-      if(mute){ player.mute(); player.setVolume(0); }
-      else{ player.unMute(); player.setVolume(100); }
-    }catch(_){}
-  }
-
-  var originVal = (location.origin && location.origin !== 'null') ? location.origin : undefined;
-
-  window.onYouTubeIframeAPIReady = function(){
-    slots.forEach(function(s){
-      var vars = {
-        autoplay:0, controls:0, disablekb:1, fs:0,
-        iv_load_policy:3, modestbranding:1, playsinline:1,
-        rel:0, enablejsapi:1
-      };
-      if(originVal) vars.origin = originVal;
-
-      s.p = new YT.Player(s.host, {
-        width:'100%', height:'100%',
-        host:'https://www.youtube-nocookie.com',
-        playerVars: vars,
-        events:{
-          onReady:function(){
-            s.ready = true;
-            applyMute(s.p, true);
-            apiReady++;
-            if(apiReady === 2) onAllReady();
-          },
-          onStateChange:function(e){ onState(s, e); },
-          onError:function(e){ onErr(s, e); }
-        }
-      });
-    });
-  };
-
-  function onAllReady(){
-    allReady = true;
-    emit({ e:'ready', hub:true });
-    var q = queue.slice();
-    queue = [];
-    q.forEach(run);
-
-    var legacy = params.get('id');
-    if(legacy && !params.get('hub') && !F().id){
-      run({ cmd:'load', id:legacy, mute:desiredMute });
-    }
-  }
-
-  function onState(s, e){
-    if(s !== F()){
-      if(s.pre && e.data === 1){
-        s.pre = false;
-        try{ s.p.pauseVideo(); }catch(_){}
-      }
-      return;
-    }
-    emit({ e:'state', s:e.data, id:s.id });
-    if(e.data === 1) emit({ e:'playing', id:s.id });
-    if(e.data === 0){
-      try{ s.p.seekTo(0, true); s.p.playVideo(); }catch(_){}
-    }
-  }
-
-  function onErr(s, e){
-    var code = e && e.data;
-    if(s === F()){
-      emit({ e:'error', code:code, id:s.id });
-    }else{
-      s.id = '';
-      s.pre = false;
-    }
-  }
-
-  function doLoad(id, mute){
-    if(!id) return;
-    if(typeof mute === 'boolean') desiredMute = mute;
-
-    var f = F(), b = B();
-    if(f.id === id){
-      applyMute(f.p, desiredMute);
-      try{ f.p.playVideo(); }catch(_){}
-      return;
-    }
-
-    if(b.id === id && b.ready){
-      b.pre = false;
-      try{ f.p.pauseVideo(); }catch(_){}
-      front = 1 - front;
-      b.el.classList.add('front');
-      f.el.classList.remove('front');
-      f.id = '';
-      f.pre = false;
-      applyMute(b.p, desiredMute);
-      try{ b.p.seekTo(0, true); b.p.playVideo(); }catch(_){}
-      emit({ e:'switched', id:id });
-      return;
-    }
-
-    f.id = id;
-    f.pre = false;
-    applyMute(f.p, desiredMute);
-    try{ f.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
-  }
-
-  function doPreload(id){
-    if(!id) return;
-    var f = F(), b = B();
-    if(b.id === id || f.id === id) return;
-    b.id = id;
-    b.pre = true;
-    applyMute(b.p, true);
-    try{ b.p.loadVideoById({ videoId:id, startSeconds:0 }); }catch(_){}
-  }
-
-  function run(d){
-    if(!d || !d.cmd) return;
-    var f = F();
-    try{
-      switch(d.cmd){
-        case 'ping':
-          emit({ e:'pong', ready:allReady, hub:true });
-          break;
-        case 'load':
-          doLoad(d.id, d.mute);
-          break;
-        case 'preload':
-          doPreload(d.id);
-          break;
-        case 'play':
-          applyMute(f.p, desiredMute);
-          f.p.playVideo();
-          break;
-        case 'pause':
-          f.p.pauseVideo();
-          break;
-        case 'mute':
-          desiredMute = true;
-          applyMute(f.p, true);
-          break;
-        case 'unmute':
-          desiredMute = false;
-          applyMute(f.p, false);
-          break;
-      }
-    }catch(_){}
-  }
-
-  window.addEventListener('message', function(ev){
-    var d = ev.data;
-    if(!d || d.nabd !== 'yt') return;
-    if(d.cmd === 'ping'){
-      emit({ e:'pong', ready:allReady, hub:true });
-      return;
-    }
-    if(!allReady){
-      if(d.cmd === 'load' || d.cmd === 'preload'){
-        queue = queue.filter(function(q){ return q.cmd !== d.cmd; });
-      }
-      queue.push(d);
-      return;
-    }
-    run(d);
-  });
-})();
-</script>
-</body>
-</html>
+var q=new URLSearchParams(location.search), id=q.get('id');
+var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
+function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
+function apply(){ if(!ready) return; try{ muted?player.mute():player.unMute(); want?player.playVideo():player.pauseVideo(); }catch(e){} }
+function onYouTubeIframeAPIReady(){
+  player=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3},
+    events:{
+      onReady:function(){ ready=true; apply(); say({e:'ready'}); },
+      onStateChange:function(e){
+        say({e:'state',s:e.data});
+        if(e.data===1) say({e:'playing'});
+        if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} }
+      },
+      onError:function(e){ say({e:'error',code:e.data}); }
+    }});
+}
+addEventListener('message',function(ev){
+  var d=ev.data; if(!d||d.nabd!=='yt') return;
+  if(d.cmd==='play') want=true; else if(d.cmd==='pause') want=false;
+  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
+  apply();
+});
+</script></body></html>ant=false;
+  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
+  apply();
+});
+</script></body></html>
