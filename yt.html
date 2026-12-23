@@ -6,30 +6,40 @@
 </head><body><div id="p"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var q=new URLSearchParams(location.search), id=q.get('id');
-var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
-function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
-function apply(){ if(!ready) return; try{ muted?player.mute():player.unMute(); want?player.playVideo():player.pauseVideo(); }catch(e){} }
-function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3},
-    events:{
-      onReady:function(){ ready=true; apply(); say({e:'ready'}); },
-      onStateChange:function(e){
-        say({e:'state',s:e.data});
-        if(e.data===1) say({e:'playing'});
-        if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} }
-      },
-      onError:function(e){ say({e:'error',code:e.data}); }
-    }});
-}
-addEventListener('message',function(ev){
-  var d=ev.data; if(!d||d.nabd!=='yt') return;
-  if(d.cmd==='play') want=true; else if(d.cmd==='pause') want=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
-</script></body></html>ant=false;
-  else if(d.cmd==='mute') muted=true; else if(d.cmd==='unmute') muted=false;
-  apply();
-});
+(function(){
+  var q=new URLSearchParams(location.search), id=q.get('id')||'';
+  var muted=q.get('mute')!=='0', want=q.get('autoplay')!=='0', player=null, ready=false;
+  function say(o){ try{ parent.postMessage(Object.assign({nabd:'yt-evt'},o),'*'); }catch(e){} }
+  function apply(){
+    if(!ready||!player) return;
+    try{
+      muted?player.mute():player.unMute();
+      want?player.playVideo():player.pauseVideo();
+    }catch(e){}
+  }
+  window.onYouTubeIframeAPIReady=function(){
+    if(!id){ say({e:'error',code:'missing_id'}); return; }
+    player=new YT.Player('p',{
+      videoId:id,
+      playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,rel:0,modestbranding:1,loop:1,playlist:id,disablekb:1,fs:0,iv_load_policy:3},
+      events:{
+        onReady:function(){ ready=true; apply(); say({e:'ready'}); },
+        onStateChange:function(e){
+          say({e:'state',s:e.data});
+          if(e.data===1) say({e:'playing'});
+          if(e.data===0){ try{player.seekTo(0);player.playVideo();}catch(x){} }
+        },
+        onError:function(e){ say({e:'error',code:e&&e.data}); }
+      }
+    });
+  };
+  addEventListener('message',function(ev){
+    var d=ev.data; if(!d||d.nabd!=='yt') return;
+    if(d.cmd==='play') want=true;
+    else if(d.cmd==='pause') want=false;
+    else if(d.cmd==='mute') muted=true;
+    else if(d.cmd==='unmute') muted=false;
+    apply();
+  });
+})();
 </script></body></html>
