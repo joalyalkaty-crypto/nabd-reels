@@ -2,8 +2,8 @@ name: Shuffle Reels JSON
 
 on:
   schedule:
-    - cron: "0 */3 * * *" # كل 3 ساعات
-  workflow_dispatch: # تشغيل يدوي من تبويب Actions
+    - cron: "30 */3 * * *" # يعمل بعد التحديث بـ 30 دقيقة لمنع التصادم
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,42 +19,47 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: main
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Shuffle reels.json only
+      - name: Shuffle older reels only
         run: |
           python - <<'EOF'
           import json, random
 
           path = "reels.json"
+          KEEP_TOP = 20  # عدد الفيديوهات الجديدة المثبّتة في الأعلى دون خلط
+
           with open(path, "r", encoding="utf-8") as f:
               data = json.load(f)
 
-          if not isinstance(data, list) or len(data) < 2:
-              raise SystemExit("reels.json must be a non-empty list")
+          if not isinstance(data, list) or len(data) <= KEEP_TOP + 1:
+              print("Not enough items to shuffle after keeping top reels.")
+              raise SystemExit(0)
 
-          old_order = [item.get("id") for item in data]
-          shuffled = data[:]
+          head = data[:KEEP_TOP]
+          tail = data[KEEP_TOP:]
+          old_tail_order = [item.get("id") for item in tail]
+          shuffled_tail = tail[:]
 
-          # ضمان تغير الترتيب فعلياً مقارنة بالترتيب السابق
-          for _ in range(10):
-              random.shuffle(shuffled)
-              if [item.get("id") for item in shuffled] != old_order:
+          for _ in range(15):
+              random.shuffle(shuffled_tail)
+              if [item.get("id") for item in shuffled_tail] != old_tail_order:
                   break
 
           with open(path, "w", encoding="utf-8") as f:
-              json.dump(shuffled, f, ensure_ascii=False, indent=2)
+              json.dump(head + shuffled_tail, f, ensure_ascii=False, indent=2)
               f.write("\n")
           EOF
 
       - name: Commit and push reels.json
         run: |
-          set -e
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
@@ -64,21 +69,27 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Periodic shuffle of reels.json"
+          git commit -m "Periodic shuffle of older reels in reels.json"
 
-          for attempt in 1 2 3 4; do
+          for attempt in 1 2 3 4 5; do
             echo "Push attempt $attempt..."
-            if git push origin HEAD:main; then
+            if git push origin HEAD:refs/heads/main; then
               echo "Pushed successfully."
               exit 0
             fi
+
             git fetch origin main
-            git merge --no-edit -X theirs origin/main || true
+            if git merge --no-edit -X ours origin/main; then
+              continue
+            fi
+
             if git status --porcelain | grep -qE '^(UU|AA|DD|AU|UA|DU|UD)'; then
-              git checkout --theirs reels.json || true
+              git checkout --ours reels.json || true
               git add reels.json
               git commit --no-edit || true
             fi
+            sleep 2
           done
 
-          git push origin HEAD:main
+          echo "Failed to push after 5 attempts."
+          exit 1
